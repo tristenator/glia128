@@ -8,8 +8,8 @@ Raw, unauthenticated 128-bit byte-addressable storage/compute over TCP.
 
 * **Sparse & Bounded:** Storage is backed by fixed-size page files (`PAGE_SIZE`) sharded on disk by the low bytes of the page index. The total number of pages on disk is capped at `MAXIMUM_PAGES` and managed via LRU eviction.
 * **Zero-Filled Reads:** Reading from an unallocated or evicted offset returns `0x00` bytes without modifying disk state.
-* **Storage Rate Limiting:** New page allocations are gated by a global cooldown (`MILLISECONDS_NEW_PAGE`). When a write hits an unallocated page during a cooldown, the server returns the number of bytes written so far alongside `wait_ms`. Retrying before `wait_ms` elapses doubles the client's penalty until `MAXIMUM_MILLISECONDS` is exceeded, resulting in a disconnect and temporary IP ban. Overwriting existing pages has no cooldown.
-* **Compute Rate Limiting:** Computations are gated by a global cooldown (`MILLISECONDS_COMPUTE`). Every compute operation requires a cooldown. The server returns a respective response alongside `wait_ms`. Retrying before `wait_ms` elapses doubles the client's penalty until `MAXIMUM_MILLISECONDS` is exceeded, resulting in a disconnect and temporary IP ban.
+* **Storage Rate Limiting:** New page allocations are optionally gated by a global cooldown (`MILLISECONDS_NEW_PAGE`). If non-zero: when a write hits an unallocated page during a cooldown, the server returns the number of bytes written so far alongside `wait_ms`. Retrying before `wait_ms` elapses doubles the client's penalty until `MAXIMUM_MILLISECONDS` is exceeded, resulting in a disconnect and temporary IP ban. Overwriting existing pages has no cooldown.
+* **Compute Rate Limiting:** Computations are optionally gated by a global cooldown (`MILLISECONDS_COMPUTE`). If non-zero: every compute operation requires a cooldown. The server returns a respective response alongside `wait_ms`. Retrying before `wait_ms` elapses doubles the client's penalty until `MAXIMUM_MILLISECONDS` is exceeded, resulting in a disconnect and temporary IP ban.
 
 ## Wire Protocol
 
@@ -17,7 +17,7 @@ All integer fields are **big-endian**. Every request begins with a 25-byte heade
 
 | Offset | Size | Field | Description |
 | :--- | :--- | :--- | :--- |
-| `0` | `1B` | `command` | `0` = `SERVER_INFO`, `1` = `READ`, `2` = `WRITE`, `3` = `DOT_BATCH_F32`, `4` = `DOT_BATCH_F16`, `5` = `DOT_BATCH_I8`, `6` - `TOP_K_F32`, `7` = `TOP_K_F16`, `8` = `TOP_K_I8`, `9` = `HASH_BLAKE3_128`, `10` = `HASH_BLAKE3_256` |
+| `0` | `1B` | `command` | `0` = `SERVER_INFO`, `1` = `READ`, `2` = `WRITE`, `3` = `DOT_BATCH_F32`, `4` = `DOT_BATCH_F16`, `5` = `DOT_BATCH_I8`, `6` = `TOP_K_F32`, `7` = `TOP_K_F16`, `8` = `TOP_K_I8`, `9` = `HASH_BLAKE3_128`, `10` = `HASH_BLAKE3_256` |
 | `1` | `16B` | `offset` | 128-bit starting byte address |
 | `17` | `4B` | `length` | payload length in bytes |
 | `21` | `4B` | `parameter` | for compute operations |

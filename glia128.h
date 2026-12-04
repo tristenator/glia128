@@ -74,6 +74,8 @@ namespace glia128
 				  (glia128::MILLISECONDS_NEW_PAGE > 0 && glia128::MAXIMUM_MILLISECONDS >= glia128::MILLISECONDS_NEW_PAGE),
 				  "Invalid MILLISECONDS_NEW_PAGE / MAXIMUM_MILLISECONDS combination");
 
+	static_assert(glia128::FILESYSTEM_MOUNT_POINT.size() <= 4000, "FILESYSTEM_MOUNT_POINT.size() must be <= 4000 characters");
+
 	constexpr size_t HEADER_SIZE			= 25;	// 1 byte cmd + 16 byte offset + 4 byte payload length + 4 byte parameter
 	constexpr size_t MAXIMUM_RESPONSE_SIZE	= 24;	// 4 byte glia128::MAXIMUM_PAYLOAD, 8 byte glia128::MAXIMUM_COMPUTE_BYTES, 8 byte glia128::PAGE_SIZE, 4 byte glia128::MAXIMUM_MILLISECONDS
 	constexpr size_t RESPONSE_SIZE			= 8;	// sub-size of response buffer (used for OPERATION_WRITE response)
@@ -585,7 +587,7 @@ namespace glia128
 //
 // glia128::check_path is unused, but left in for reference/debugging
 //
-	void check_path(const std::string& p_path)
+	inline void check_path(const std::string& p_path)
 	{
 		std::filesystem::path l_path(p_path);
 
@@ -2083,14 +2085,14 @@ namespace glia128
 					case glia128::OPERATION_DOT_BATCH_F16:
 					{
 						uint64_t l_total_compute_bytes	= static_cast<uint64_t>(l_parameter) * l_length;
-						uint64_t l_response_bytes		= l_parameter * 4;
+						uint64_t l_response_bytes		= l_parameter * sizeof(float);
 
 						if (l_parameter == 0 ||
 							glia128::MAXIMUM_COMPUTE_BYTES == 0 ||
 							l_total_compute_bytes > glia128::MAXIMUM_COMPUTE_BYTES ||
 							l_response_bytes > glia128::MAXIMUM_PAYLOAD ||
 							(l_offset > glia128::MAXIMUM_UINT128 - (l_total_compute_bytes - 1)) ||
-							l_length % sizeof(float16_t) != 0)
+							l_length % sizeof(glia128::float16_t) != 0)
 						{
 							this->ip->set_ip_global_banned(this->client_ip_address, true);
 
@@ -2151,7 +2153,7 @@ namespace glia128
 					case glia128::OPERATION_DOT_BATCH_I8:
 					{
 						uint64_t l_total_compute_bytes	= static_cast<uint64_t>(l_parameter) * l_length;
-						uint64_t l_outgoing_bytes		= l_parameter * 4;
+						uint64_t l_outgoing_bytes		= l_parameter * sizeof(float);
 
 						if (l_parameter == 0 ||
 							glia128::MAXIMUM_COMPUTE_BYTES == 0 ||
@@ -2214,15 +2216,7 @@ namespace glia128
 
 						break;
 					}
-//
-// both from l_parameter
-//
-// K 16 bits number of top scores
-// N 16 bits number of vectors
-//
-//• Top 16 bits ((parameter >> 16) & 0xFFFF): K (1 <= K <= N, and K * 8 <= MAXIMUM_PAYLOAD)
-//• Bottom 16 bits (parameter & 0xFFFF): N (1 <= N <= 65,535, number of candidate vectors to scan)
-//
+
 					case glia128::OPERATION_TOP_K_F32:
 					{
 						uint16_t l_k = static_cast<uint16_t>((l_parameter >> 16) & 0xFFFF);
@@ -2445,6 +2439,7 @@ namespace glia128
 						uint64_t l_outgoing_bytes		= 16;
 
 						if (glia128::MAXIMUM_COMPUTE_BYTES == 0 ||
+							l_total_compute_bytes == 0 ||
 							l_total_compute_bytes > glia128::MAXIMUM_COMPUTE_BYTES ||
 							l_outgoing_bytes > glia128::MAXIMUM_PAYLOAD ||
 							(l_offset > glia128::MAXIMUM_UINT128 - (l_total_compute_bytes - 1)))
@@ -2499,6 +2494,7 @@ namespace glia128
 						uint64_t l_outgoing_bytes		= 32;
 
 						if (glia128::MAXIMUM_COMPUTE_BYTES == 0 ||
+							l_total_compute_bytes == 0 ||
 							l_total_compute_bytes > glia128::MAXIMUM_COMPUTE_BYTES ||
 							l_outgoing_bytes > glia128::MAXIMUM_PAYLOAD ||
 							(l_offset > glia128::MAXIMUM_UINT128 - (l_total_compute_bytes - 1)))
