@@ -104,18 +104,20 @@ std::string ollama_post(std::string_view p_path, std::string_view p_json_body)
 	asio::io_context l_io;
 	asio::ip::tcp::socket l_socket(l_io);
 
+	std::string_view l_ollama_host = "192.168.1.1";
+
 	asio::error_code l_ec;
-	l_socket.connect(asio::ip::tcp::endpoint(asio::ip::make_address("127.0.0.1"), 11434), l_ec);
+	l_socket.connect(asio::ip::tcp::endpoint(asio::ip::make_address(std::string(l_ollama_host)), 11434), l_ec);
 
 	if (l_ec)
 	{
-		std::cerr << "Failed to connect to Ollama at 127.0.0.1:11434 (" << l_ec.message() << ")\n";
+		std::cerr << "Failed to connect to Ollama at " << l_ollama_host << ":11434 (" << l_ec.message() << ")\n";
 		return {};
 	}
 
 	std::string l_req =
 		"POST " + std::string(p_path) + " HTTP/1.0\r\n"
-		"Host: 127.0.0.1:11434\r\n"
+		"Host: " + std::string(l_ollama_host) + ":11434\r\n"
 		"Content-Type: application/json\r\n"
 		"Content-Length: " + std::to_string(p_json_body.size()) + "\r\n\r\n" +
 		std::string(p_json_body);
