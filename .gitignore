@@ -4,6 +4,7 @@ client
 testbed
 benchmark
 agent
+swarm
 *.o
 *.out
 *.marks

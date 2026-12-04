@@ -11,7 +11,8 @@
 #include <vector>
 
 // Configure to match your local `ollama list` models
-constexpr std::string_view CHAT_MODEL  = "llama3.2";
+constexpr std::string_view CHAT_MODEL_A  = "gemma3:4b";
+constexpr std::string_view CHAT_MODEL_B  = "gemma3:4b";
 constexpr std::string_view EMBED_MODEL = "nomic-embed-text";
 
 // 128-bit memory map inside glia128
@@ -137,10 +138,10 @@ std::string ollama_post(std::string_view p_path, std::string_view p_json_body)
 }
 
 // Call Ollama /api/generate with a persona system prompt
-std::string ollama_generate(std::string_view p_system, std::string_view p_prompt)
+std::string ollama_generate(std::string_view p_model, std::string_view p_system, std::string_view p_prompt)
 {
 	std::string l_body =
-		"{\"model\":\"" + std::string(CHAT_MODEL) + "\","
+		"{\"model\":\"" + std::string(p_model) + "\","
 		"\"system\":\"" + json_escape(p_system) + "\","
 		"\"prompt\":\"" + json_escape(p_prompt) + "\","
 		"\"stream\":false}";
@@ -225,9 +226,9 @@ int main()
 			: "We already know: \"" + read_memory_text(l_client, l_memory_count - 1) +
 			  "\". Ask one short, deeper follow-up question exploring a related concept.";
 
-		std::string l_question = ollama_generate(
-			"You are Bot A, a curious systems engineer. Output ONLY a single concise question.",
-			l_explorer_prompt);
+		std::cout << "l_explorer_prompt:\n" << l_explorer_prompt << "\n";
+
+		std::string l_question = ollama_generate(CHAT_MODEL_A, "You are Bot A, a curious systems engineer. Output ONLY a single concise question.", l_explorer_prompt);
 
 		if (l_question.empty())
 		{
@@ -238,7 +239,9 @@ int main()
 		std::cout << "[Bot A Question]: " << l_question << "\n";
 
 		// 2. Embed question and recall top-2 relevant memories from glia128 via TOP_K
+
 		std::vector<float> l_qvec = ollama_embed(l_question);
+
 		if (l_qvec.empty())
 		{
 			std::cerr << "Embedding failed (check EMBED_MODEL is pulled in Ollama)\n";
@@ -246,6 +249,7 @@ int main()
 		}
 
 		const uint64_t l_vec_bytes = l_qvec.size() * sizeof(float);
+
 		std::string l_context;
 
 		if (l_memory_count > 0)
@@ -266,9 +270,7 @@ int main()
 			? "Question: " + l_question
 			: "Relevant prior knowledge:\n" + l_context + "\nQuestion: " + l_question;
 
-		std::string l_answer = ollama_generate(
-			"You are Bot B, a concise technical expert. Answer in 1-2 crisp factual sentences.",
-			l_synth_prompt);
+		std::string l_answer = ollama_generate(CHAT_MODEL_B, "You are Bot B, a concise technical expert. Answer in 1-2 crisp factual sentences.", l_synth_prompt);
 
 		std::cout << "[Bot B Answer]:   " << l_answer << "\n";
 
@@ -277,6 +279,9 @@ int main()
 		std::vector<float> l_entry_vec = ollama_embed(l_entry);
 
 		std::span<const uint8_t> l_bytes(reinterpret_cast<const uint8_t*>(l_entry.data()), l_entry.size());
+
+		std::cout << "ollama_embed length: " << l_bytes.size() << "\n";
+
 		l_client.write(SCRATCH_OFFSET, l_bytes);
 
 		std::array<uint8_t, 16> l_digest{};
