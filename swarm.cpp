@@ -14,6 +14,7 @@
 constexpr std::string_view CHAT_MODEL_A  = "gemma3:4b";
 constexpr std::string_view CHAT_MODEL_B  = "gemma3:4b";
 constexpr std::string_view EMBED_MODEL = "nomic-embed-text";
+constexpr std::string_view OLLAMA_HOST = "127.0.0.1";
 
 // 128-bit memory map inside glia128
 constexpr glia128::uint128_t CONTROL_OFFSET = glia128::make_uint128(0, 0);
@@ -105,7 +106,7 @@ std::string ollama_post(std::string_view p_path, std::string_view p_json_body)
 	asio::io_context l_io;
 	asio::ip::tcp::socket l_socket(l_io);
 
-	std::string_view l_ollama_host = "192.168.1.1";
+	std::string_view l_ollama_host = OLLAMA_HOST;
 
 	asio::error_code l_ec;
 	l_socket.connect(asio::ip::tcp::endpoint(asio::ip::make_address(std::string(l_ollama_host)), 11434), l_ec);
