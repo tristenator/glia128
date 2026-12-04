@@ -1,0 +1,12 @@
+# Compiled binaries
+server
+client
+testbed
+benchmark
+agent
+*.o
+*.out
+*.marks
+
+# Local test data directory
+data/
