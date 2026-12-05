@@ -149,7 +149,7 @@ By default, compile.sh builds the portable C BLAKE3 implementation bundled in th
 
 `glia128::client::softmax` and `glia128::client::gemv` compute client-side on top of `glia128::client::dot_batch` (there are no corresponding server opcodes for softmax or gemv).
 
-Refer to `client.cpp`, `testbed.cpp`, `benchmark.cpp` and `agent.cpp` for example implementation and `glia128_client.h` for the class source code.
+Refer to `client.cpp`, `testbed.cpp`, `benchmark.cpp`, `agent.cpp` and `prediction.cpp` for example implementation and `glia128_client.h` for the class source code.
 
 ## Testbed and Benchmark
 

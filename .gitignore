@@ -5,6 +5,7 @@ testbed
 benchmark
 agent
 swarm
+prediction
 *.o
 *.out
 *.marks
