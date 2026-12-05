@@ -34,23 +34,23 @@ All integer fields are **big-endian**. Every request begins with a 25-byte heade
   * Request: 25-byte header followed by `length` payload bytes (`1 <= length <= maximum_payload`, `parameter` ignored).
   * Response: 8 bytes (`uint32_t bytes_written`, `uint32_t wait_ms`). If `bytes_written < length`, wait `wait_ms` milliseconds and send the remaining bytes starting at `offset + bytes_written`.
 * **`3` (`OPERATION_DOT_BATCH_F32`)**
-  * Request: 25-byte header (`parameter` number of `float` for scoring) followed by `length` query bytes (`1 <= length <= maximum_payload`).
-  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes of little-endian `float` scores (`parameter * 4` bytes when not rate-limited).
+  * Request: 25-byte header (`parameter` = `n` candidate `float` vectors at `offset` to score) followed by `length` query bytes (`1 <= length <= maximum_payload`, `length / 4` elements per vector).
+  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes of little-endian `float` scores (`n * 4` bytes when not rate-limited).
 * **`4` (`OPERATION_DOT_BATCH_F16`)**
-  * Request: 25-byte header (`parameter` number of `float16_t` for scoring) followed by `length` query bytes (`1 <= length <= maximum_payload`).
-  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes of little-endian `float` scores (`parameter * 4` bytes when not rate-limited).
+  * Request: 25-byte header (`parameter` = `n` candidate `float16_t` vectors at `offset` to score) followed by `length` query bytes (`1 <= length <= maximum_payload`, `length / 2` elements per vector).
+  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes of little-endian `float` scores (`n * 4` bytes when not rate-limited).
 * **`5` (`OPERATION_DOT_BATCH_I8`)**
-  * Request: 25-byte header (`parameter` number of `int8_t` for scoring) followed by `length` query bytes (`1 <= length <= maximum_payload`).
-  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes of little-endian `float` scores (`parameter * 4` bytes when not rate-limited).
+  * Request: 25-byte header (`parameter` = `n` candidate `int8_t` vectors at `offset` to score) followed by `length` query bytes (`1 <= length <= maximum_payload`, `length` elements per vector).
+  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes of little-endian `float` scores (`n * 4` bytes when not rate-limited).
 * **`6` (`OPERATION_TOP_K_F32`)**
-  * Request: 25-byte header (`parameter` packs `uint16_t k` in the high 16 bits and `uint16_t n` candidate `float` vectors in the low 16 bits) followed by `length` query bytes (`1 <= length <= maximum_payload`).
-  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes (`n * 8` bytes when not rate-limited) of `(uint32_t index, float score)` little-endian pairs sorted descending by score.
+  * Request: 25-byte header (`parameter` packs `uint16_t k` winners to return in the high 16 bits and `uint16_t n` candidate `float` vectors in the low 16 bits) followed by `length` query bytes (`1 <= length <= maximum_payload`, `length / 4` elements per vector).
+  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes (`k * 8` bytes when not rate-limited) of `(uint32_t index, float score)` little-endian pairs sorted descending by score.
 * **`7` (`OPERATION_TOP_K_F16`)**
-  * Request: 25-byte header (`parameter` packs `uint16_t k` in the high 16 bits and `uint16_t n` candidate `float16_t` vectors in the low 16 bits) followed by `length` query bytes (`1 <= length <= maximum_payload`).
-  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes (`n * 8` bytes when not rate-limited) of `(uint32_t index, float score)` little-endian pairs sorted descending by score.
+  * Request: 25-byte header (`parameter` packs `uint16_t k` winners to return in the high 16 bits and `uint16_t n` candidate `float16_t` vectors in the low 16 bits) followed by `length` query bytes (`1 <= length <= maximum_payload`, `length / 2` elements per vector).
+  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes (`k * 8` bytes when not rate-limited) of `(uint32_t index, float score)` little-endian pairs sorted descending by score.
 * **`8` (`OPERATION_TOP_K_I8`)**
-  * Request: 25-byte header (`parameter` packs `uint16_t k` in the high 16 bits and `uint16_t n` candidate `int8_t` vectors in the low 16 bits) followed by `length` query bytes (`1 <= length <= maximum_payload`).
-  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes (`n * 8` bytes when not rate-limited) of `(uint32_t index, float score)` little-endian pairs sorted descending by score.
+  * Request: 25-byte header (`parameter` packs `uint16_t k` winners to return in the high 16 bits and `uint16_t n` candidate `int8_t` vectors in the low 16 bits) followed by `length` query bytes (`1 <= length <= maximum_payload`, `length` elements per vector).
+  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes (`k * 8` bytes when not rate-limited) of `(uint32_t index, float score)` little-endian pairs sorted descending by score.
 * **`9` (`OPERATION_HASH_BLAKE3_128`)**
   * Request: 25-byte header (combined `uint64_t` of `length` and `parameter` number of bytes for hashing)
   * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by blake3 hash bytes (16 bytes when not rate-limited).
