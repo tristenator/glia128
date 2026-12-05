@@ -19,7 +19,7 @@ BLAKE3_SRCS=(third_party/blake3/blake3.c third_party/blake3/blake3_dispatch.c th
 
 gcc -O3 -flto=auto "${BLAKE3_FLAGS[@]}" -c "${BLAKE3_SRCS[@]}"
 
-for target in server client testbed benchmark agent swarm; do
+for target in server client testbed benchmark agent swarm prediction; do
 	g++ "${CXX_FLAGS[@]}" "${ASIO_FLAGS[@]}" "${BLAKE3_FLAGS[@]}" "${target}.cpp" blake3.o blake3_dispatch.o blake3_portable.o -o "${target}" -pthread
 done
 
@@ -29,6 +29,6 @@ rm -f blake3.o blake3_dispatch.o blake3_portable.o
 # this is for using a system-installed BLAKE3 *possibly faster*
 #
 
-#for target in server client testbed benchmark agent swarm; do
+#for target in server client testbed benchmark agent swarm prediction; do
 #	g++ "${CXX_FLAGS[@]}" "${ASIO_FLAGS[@]}" "${target}.cpp" -o "${target}" -pthread -lblake3
 #done
