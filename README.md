@@ -44,13 +44,13 @@ All integer fields are **big-endian**. Every request begins with a 25-byte heade
   * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes of little-endian `float` scores (`parameter * 4` bytes when not rate-limited).
 * **`6` (`OPERATION_TOP_K_F32`)**
   * Request: 25-byte header (`parameter` packs `uint16_t k` in the high 16 bits and `uint16_t n` candidate `float` vectors in the low 16 bits) followed by `length` query bytes (`1 <= length <= maximum_payload`).
-  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes (`k * 8` bytes when not rate-limited) of `(uint32_t index, float score)` little-endian pairs sorted descending by score.
+  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes (`n * 8` bytes when not rate-limited) of `(uint32_t index, float score)` little-endian pairs sorted descending by score.
 * **`7` (`OPERATION_TOP_K_F16`)**
   * Request: 25-byte header (`parameter` packs `uint16_t k` in the high 16 bits and `uint16_t n` candidate `float16_t` vectors in the low 16 bits) followed by `length` query bytes (`1 <= length <= maximum_payload`).
-  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes (`k * 8` bytes when not rate-limited) of `(uint32_t index, float score)` little-endian pairs sorted descending by score.
+  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes (`n * 8` bytes when not rate-limited) of `(uint32_t index, float score)` little-endian pairs sorted descending by score.
 * **`8` (`OPERATION_TOP_K_I8`)**
   * Request: 25-byte header (`parameter` packs `uint16_t k` in the high 16 bits and `uint16_t n` candidate `int8_t` vectors in the low 16 bits) followed by `length` query bytes (`1 <= length <= maximum_payload`).
-  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes (`k * 8` bytes when not rate-limited) of `(uint32_t index, float score)` little-endian pairs sorted descending by score.
+  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes (`n * 8` bytes when not rate-limited) of `(uint32_t index, float score)` little-endian pairs sorted descending by score.
 * **`9` (`OPERATION_HASH_BLAKE3_128`)**
   * Request: 25-byte header (combined `uint64_t` of `length` and `parameter` number of bytes for hashing)
   * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by blake3 hash bytes (16 bytes when not rate-limited).
