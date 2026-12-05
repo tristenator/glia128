@@ -69,8 +69,8 @@ int main()
 
 	// 1. Generate 500 telemetry samples
 
-	constexpr size_t TOTAL_STEPS = 1500;
-	constexpr size_t TRAIN_STEPS = 1480;
+	constexpr size_t TOTAL_STEPS = 5000;
+	constexpr size_t TRAIN_STEPS = 4980;
 
 	std::vector<float> l_series(TOTAL_STEPS);
 
