@@ -325,51 +325,56 @@ class client
 	template <typename T>
 	size_t top_k(uint128_t p_offset,
 				 std::span<const T> p_query,
-				 std::span<glia128::client_top_k_entry> p_results,
+				 std::span<glia128::top_k_entry> p_results,
 				 uint64_t p_total_candidates)
 	{
 		static_assert(std::is_same_v<T, float> || std::is_same_v<T, float16_t> || std::is_same_v<T, int8_t>, "glia128::client::top_k supports float, float16_t, and int8_t only");
 
 		const uint64_t l_k = p_results.size();
+		const uint64_t l_n = p_total_candidates;
 
-		if (p_query.empty() || l_k == 0 || p_total_candidates < l_k || (l_k * 8) > this->maximum_payload)
+		if (p_query.empty() || l_k == 0)
 		{
 			return 0;
 		}
 
-		const uint64_t l_query_bytes = p_query.size() * sizeof(T);
+		const uint64_t l_bytes_per_vector = p_query.size() * sizeof(T);
 
-		if (l_query_bytes > this->maximum_payload || l_query_bytes > this->maximum_compute_bytes)
+		if (l_bytes_per_vector > this->maximum_payload || l_bytes_per_vector > this->maximum_compute_bytes)
 		{
 			return 0;
 		}
 
-		const uint64_t l_maximum_n_per_batch = std::min<uint64_t>(65535, this->maximum_compute_bytes / l_query_bytes);
+		const uint64_t l_k_bytes = p_results.size() * sizeof(float);
+
+		if (l_k_bytes > this->maximum_payload || l_k_bytes > this->maximum_compute_bytes)
+		{
+			return 0;
+		}
+
+		const uint64_t l_maximum_n_per_batch = std::min<uint64_t>(65535, this->maximum_compute_bytes / l_bytes_per_vector);
 
 		if (l_maximum_n_per_batch == 0)
 		{
 			return 0;
 		}
 
-		size_t l_valid_count = 0;
+		size_t l_k_count = 0;
 
-		// Temporary buffer for one batch's returned (index, score) pairs
+		std::vector<glia128::top_k_entry> l_k_results(static_cast<size_t>(l_k));
 
-		std::vector<glia128::client_top_k_entry> l_batch_results(static_cast<size_t>(l_k));
-
-		uint64_t l_remaining	= p_total_candidates;
+		uint64_t l_remaining_n	= l_n;
 		uint64_t l_base_index	= 0;
 
-		while (l_remaining > 0)
+		while (l_remaining_n > 0)
 		{
-			uint16_t l_batch_n = static_cast<uint16_t>(std::min<uint64_t>(l_remaining, l_maximum_n_per_batch));
-			uint16_t l_batch_k = static_cast<uint16_t>(std::min<uint64_t>(l_k, l_batch_n));
+			uint16_t l_batch_n = static_cast<uint16_t>(std::min<uint64_t>(l_remaining_n, l_maximum_n_per_batch));
 
-			std::span<glia128::client_top_k_entry> l_batch_span(l_batch_results.data(), l_batch_k);
+			std::span<glia128::top_k_entry> l_k_span(l_k_results.data(), l_k);
 
 			while (true)
 			{
-				glia128::client_compute_result l_result = this->low_level_top_k(p_offset, p_query, l_batch_span, l_batch_n);
+				glia128::client_compute_result l_result = this->low_level_top_k(p_offset, p_query, l_k_span, l_batch_n);
 
 				if (l_result.wait_ms)
 				{
@@ -391,33 +396,32 @@ class client
 				break;
 			}
 
-			// Step 2: Merge l_batch_span (offsetting each index by l_base_index) into top K
-
-			for (size_t i = 0; i < l_batch_k; ++i)
+			for (size_t i = 0; i < l_k; ++i)
 			{
-				glia128::client_top_k_entry& l_candidate = l_batch_results[i];
+				glia128::top_k_entry& l_k_candidate = l_k_span[i];
 
-				l_candidate.index += l_base_index;
+				l_k_candidate.offset += l_base_index;
 
-				if (l_valid_count < l_k)
+				if (l_k_count < l_k)
 				{
-					p_results[l_valid_count] = l_candidate;
+					p_results[l_k_count] = l_k_candidate;
 
-					++l_valid_count;
+					++l_k_count;
 
-					std::ranges::sort(p_results.first(l_valid_count), std::greater{}, &glia128::client_top_k_entry::score);
+					std::ranges::sort(p_results.first(l_k_count), std::greater{}, &glia128::top_k_entry::score);
 				}
-				else if (l_candidate.score > p_results[l_k - 1].score)
+				else if (l_k_candidate.score > p_results[l_k - 1].score)
 				{
-					p_results[l_k - 1] = l_candidate;
+					p_results[l_k - 1] = l_k_candidate;
 
-					std::ranges::sort(p_results, std::greater{}, &glia128::client_top_k_entry::score);
+					std::ranges::sort(p_results, std::greater{}, &glia128::top_k_entry::score);
 				}
 			}
 
-			l_base_index	+= l_batch_n;
-			l_remaining		-= l_batch_n;
-			p_offset		+= static_cast<uint64_t>(l_batch_n) * l_query_bytes;
+			l_remaining_n -= l_batch_n;
+
+			l_base_index	+= (static_cast<uint64_t>(l_batch_n) * l_bytes_per_vector);
+			p_offset		+= (static_cast<uint64_t>(l_batch_n) * l_bytes_per_vector);
 		}
 
 		return static_cast<size_t>(l_k);
@@ -716,9 +720,9 @@ class client
 	}
 
 	template <typename T>
-	glia128::client_compute_result low_level_top_k(uint128_t p_offset, std::span<const T> p_query, std::span<glia128::client_top_k_entry> p_top_k_entries, uint16_t p_batch_n)
+	glia128::client_compute_result low_level_top_k(uint128_t p_offset, std::span<const T> p_query, std::span<glia128::top_k_entry> p_top_k_entries, uint16_t p_batch_n)
 	{
-		static_assert(std::is_same_v<T, float> || std::is_same_v<T, float16_t> || std::is_same_v<T, int8_t>, "glia128::dot supports float, float16_t, and int8_t only");
+		static_assert(std::is_same_v<T, float> || std::is_same_v<T, float16_t> || std::is_same_v<T, int8_t>, "glia128::low_level_top_k supports float, float16_t, and int8_t only");
 
 		uint8_t l_operation = 0;
 
@@ -773,7 +777,7 @@ class client
 			return glia128::client_compute_result{0, l_wait_ms, (l_wait_ms != 0)};
 		}
 
-		if (l_bytes_written != p_top_k_entries.size() * 8)
+		if (l_bytes_written != p_top_k_entries.size() * glia128::TOP_K_ENTRY_WIRE_SIZE)
 		{
 			asio::error_code l_close_error_code;
 
@@ -784,7 +788,7 @@ class client
 
 		uint8_t* l_raw = reinterpret_cast<uint8_t*>(p_top_k_entries.data());
 
-		asio::read(this->socket, asio::buffer(l_raw, p_top_k_entries.size() * 8), l_error_code);
+		asio::read(this->socket, asio::buffer(l_raw, static_cast<size_t>(l_bytes_written)), l_error_code);
 
 		if (l_error_code)
 		{
@@ -797,13 +801,12 @@ class client
 
 		for (size_t i = p_top_k_entries.size(); i > 0; --i)
 		{
-			const size_t l_index	= i - 1;
-			const uint8_t* l_source	= l_raw + (l_index * 8);
+			const uint8_t* l_source = l_raw + ((i - 1) * glia128::TOP_K_ENTRY_WIRE_SIZE);
 
-			uint32_t l_relative_offset	= glia128::load_little_endian<uint32_t>(l_source + 0);
-			float l_score				= glia128::load_little_endian<float>(l_source + 4);
+			uint64_t l_relative_offset	= glia128::load_little_endian<uint64_t>(l_source + 0);
+			float l_score				= glia128::load_little_endian<float>(l_source + 8);
 
-			p_top_k_entries[l_index] = glia128::client_top_k_entry{l_relative_offset, l_score};
+			p_top_k_entries[i - 1] = glia128::top_k_entry{l_relative_offset, l_score};
 		}
 
 		return glia128::client_compute_result{l_bytes_written, l_wait_ms, true};

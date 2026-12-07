@@ -11,6 +11,8 @@
 
 constexpr size_t WINDOW_SIZE		= 8;
 constexpr size_t TOP_K_NEIGHBORS	= 5;
+constexpr size_t TOTAL_STEPS		= 5000;
+constexpr size_t TRAIN_STEPS		= 4980;
 
 constexpr glia128::uint128_t WINDOW_OFFSET = glia128::make_uint128(10, 0);
 constexpr glia128::uint128_t TARGET_OFFSET = glia128::make_uint128(20, 0);
@@ -36,24 +38,24 @@ std::pair<std::array<float, WINDOW_SIZE>, float> normalize_window(std::span<cons
 {
 	std::array<float, WINDOW_SIZE> r_normed{};
 
-	float l_norm = 0.0f;
+	double l_norm = 0.0f;
 
 	for (float v : p_raw)
 	{
 		l_norm += v * v;
 	}
 
-	l_norm = std::sqrt(l_norm);
+	float l_normal = static_cast<float>(std::sqrt(l_norm));
 
-	if (l_norm > 1e-6f)
+	if (l_normal > 1e-6f)
 	{
 		for (size_t i = 0; i < WINDOW_SIZE; ++i)
 		{
-			r_normed[i] = p_raw[i] / l_norm;
+			r_normed[i] = p_raw[i] / l_normal;
 		}
 	}
 
-	return {r_normed, l_norm};
+	return {r_normed, l_normal};
 }
 
 int main()
@@ -67,10 +69,7 @@ int main()
 		return 1;
 	}
 
-	// 1. Generate 500 telemetry samples
-
-	constexpr size_t TOTAL_STEPS = 5000;
-	constexpr size_t TRAIN_STEPS = 4980;
+	// 1. Generate telemetry samples
 
 	std::vector<float> l_series(TOTAL_STEPS);
 
@@ -98,7 +97,6 @@ int main()
 	}
 
 	l_client.write(WINDOW_OFFSET, std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(l_windows.data()), l_windows.size() * sizeof(std::array<float, WINDOW_SIZE>)));
-
 	l_client.write(TARGET_OFFSET, std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(l_outcomes.data()), l_outcomes.size() * sizeof(outcome_record)));
 
 	std::cout << "Stored " << l_sample_count << " historical windows in glia128.\n\n";
@@ -107,7 +105,7 @@ int main()
 
 	// 3. Predict unseen steps (480 .. 489) via TOP_K similarity-weighted interpolation
 
-	std::array<glia128::client_top_k_entry, TOP_K_NEIGHBORS> l_hits{};
+	std::array<glia128::top_k_entry, TOP_K_NEIGHBORS> l_hits{};
 
 	float l_total_abs_error			= 0.0f;
 	float l_total_abs_error_percent	= 0.0f;
@@ -127,8 +125,7 @@ int main()
 		{
 			outcome_record l_match{};
 
-			l_client.read(TARGET_OFFSET + (l_hit.index * sizeof(outcome_record)),
-						  std::span<uint8_t>(reinterpret_cast<uint8_t*>(&l_match), sizeof(l_match)));
+			l_client.read(TARGET_OFFSET + l_hit.offset, std::span<uint8_t>(reinterpret_cast<uint8_t*>(&l_match), sizeof(l_match)));
 
 			// Rescale matched outcome by query amplitude and weight by similarity^4
 

@@ -107,6 +107,7 @@ void remember(glia128::client& p_client, uint64_t& p_memory_count, std::string_v
 }
 
 // Recall top-K memories matching a query string
+
 void recall(glia128::client& p_client, uint64_t p_memory_count, std::string_view p_query, size_t p_k)
 {
 	std::cout << "\nQuery: \"" << p_query << "\"\n";
@@ -118,22 +119,26 @@ void recall(glia128::client& p_client, uint64_t p_memory_count, std::string_view
 	}
 
 	size_t l_actual_k = std::min<size_t>(p_k, static_cast<size_t>(p_memory_count));
-	std::vector<glia128::client_top_k_entry> l_hits(l_actual_k);
+
+	std::vector<glia128::top_k_entry> l_hits(l_actual_k);
 
 	auto l_qvec = embed_text(p_query);
+
 	p_client.top_k(VECTOR_OFFSET, std::span<const float>(l_qvec), l_hits, p_memory_count);
 
 	for (const auto& l_hit : l_hits)
 	{
 		memory_record l_rec{};
-		p_client.read(INDEX_OFFSET + (l_hit.index * sizeof(memory_record)),
+
+		p_client.read(INDEX_OFFSET + l_hit.offset,
 					  std::span<uint8_t>(reinterpret_cast<uint8_t*>(&l_rec), sizeof(l_rec)));
 
 		std::string l_text(l_rec.text_length, '\0');
+
 		p_client.read(l_rec.text_offset,
 					  std::span<uint8_t>(reinterpret_cast<uint8_t*>(l_text.data()), l_text.size()));
 
-		std::cout << "  [score=" << l_hit.score << " | id=" << l_hit.index << "] " << l_text << "\n";
+		std::cout << "  [score=" << l_hit.score << " | offset=" << l_hit.offset << "] " << l_text << "\n";
 	}
 }
 
@@ -143,9 +148,11 @@ void ruminate(glia128::client& p_client, uint64_t& p_memory_count, std::string_v
 	std::cout << "\n[Ruminating on theme: \"" << p_theme << "\"]\n";
 
 	size_t l_k = std::min<size_t>(2, static_cast<size_t>(p_memory_count));
-	std::vector<glia128::client_top_k_entry> l_hits(l_k);
+
+	std::vector<glia128::top_k_entry> l_hits(l_k);
 
 	auto l_qvec = embed_text(p_theme);
+
 	p_client.top_k(VECTOR_OFFSET, std::span<const float>(l_qvec), l_hits, p_memory_count);
 
 	std::string l_combined = "DISTILLED SKILL (" + std::string(p_theme) + "): ";
@@ -153,17 +160,22 @@ void ruminate(glia128::client& p_client, uint64_t& p_memory_count, std::string_v
 	for (size_t i = 0; i < l_hits.size(); ++i)
 	{
 		memory_record l_rec{};
-		p_client.read(INDEX_OFFSET + (l_hits[i].index * sizeof(memory_record)),
-					  std::span<uint8_t>(reinterpret_cast<uint8_t*>(&l_rec), sizeof(l_rec)));
+
+		p_client.read(INDEX_OFFSET + l_hits[i].offset,
+						std::span<uint8_t>(reinterpret_cast<uint8_t*>(&l_rec),
+						sizeof(l_rec)));
 
 		std::string l_text(l_rec.text_length, '\0');
+
 		p_client.read(l_rec.text_offset,
-					  std::span<uint8_t>(reinterpret_cast<uint8_t*>(l_text.data()), l_text.size()));
+						std::span<uint8_t>(reinterpret_cast<uint8_t*>(l_text.data()),
+						l_text.size()));
 
 		l_combined += l_text + (i + 1 < l_hits.size() ? " + " : "");
 	}
 
 	std::cout << "  -> Synthesized: " << l_combined << "\n";
+
 	remember(p_client, p_memory_count, l_combined);
 }
 

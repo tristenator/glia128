@@ -32,6 +32,7 @@ struct memory_record
 std::string json_escape(std::string_view p_input)
 {
 	std::string r_out;
+
 	r_out.reserve(p_input.size() + 16);
 
 	for (char c : p_input)
@@ -51,9 +52,11 @@ std::string json_escape(std::string_view p_input)
 }
 
 // Extract JSON string value for a given key (e.g. "response":"...")
+
 std::string json_extract_string(std::string_view p_json, std::string_view p_key)
 {
 	std::string l_needle = "\"" + std::string(p_key) + "\":\"";
+
 	size_t l_pos = p_json.find(l_needle);
 
 	if (l_pos == std::string_view::npos)
@@ -64,6 +67,7 @@ std::string json_extract_string(std::string_view p_json, std::string_view p_key)
 	l_pos += l_needle.size();
 
 	std::string r_val;
+
 	bool l_escape = false;
 
 	for (size_t i = l_pos; i < p_json.size(); ++i)
@@ -81,6 +85,7 @@ std::string json_extract_string(std::string_view p_json, std::string_view p_key)
 				case '\\': r_val += '\\'; break;
 				default:   r_val += c;    break;
 			}
+
 			l_escape = false;
 		}
 		else if (c == '\\')
@@ -101,6 +106,7 @@ std::string json_extract_string(std::string_view p_json, std::string_view p_key)
 }
 
 // Minimal HTTP/1.0 POST to Ollama (127.0.0.1:11434) using Standalone Asio
+
 std::string ollama_post(std::string_view p_path, std::string_view p_json_body)
 {
 	asio::io_context l_io;
@@ -109,27 +115,30 @@ std::string ollama_post(std::string_view p_path, std::string_view p_json_body)
 	std::string_view l_ollama_host = OLLAMA_HOST;
 
 	asio::error_code l_ec;
+
 	l_socket.connect(asio::ip::tcp::endpoint(asio::ip::make_address(std::string(l_ollama_host)), 11434), l_ec);
 
 	if (l_ec)
 	{
 		std::cerr << "Failed to connect to Ollama at " << l_ollama_host << ":11434 (" << l_ec.message() << ")\n";
+
 		return {};
 	}
 
-	std::string l_req =
-		"POST " + std::string(p_path) + " HTTP/1.0\r\n"
-		"Host: " + std::string(l_ollama_host) + ":11434\r\n"
-		"Content-Type: application/json\r\n"
-		"Content-Length: " + std::to_string(p_json_body.size()) + "\r\n\r\n" +
-		std::string(p_json_body);
+	std::string l_req = "POST " + std::string(p_path) + " HTTP/1.0\r\n"
+							"Host: " + std::string(l_ollama_host) + ":11434\r\n"
+							"Content-Type: application/json\r\n"
+							"Content-Length: " + std::to_string(p_json_body.size()) + "\r\n\r\n" +
+							std::string(p_json_body);
 
 	asio::write(l_socket, asio::buffer(l_req), l_ec);
 
 	std::string l_raw_response;
+
 	asio::read(l_socket, asio::dynamic_buffer(l_raw_response), l_ec);
 
 	size_t l_body_pos = l_raw_response.find("\r\n\r\n");
+
 	if (l_body_pos == std::string::npos)
 	{
 		return {};
@@ -139,28 +148,30 @@ std::string ollama_post(std::string_view p_path, std::string_view p_json_body)
 }
 
 // Call Ollama /api/generate with a persona system prompt
+
 std::string ollama_generate(std::string_view p_model, std::string_view p_system, std::string_view p_prompt)
 {
-	std::string l_body =
-		"{\"model\":\"" + std::string(p_model) + "\","
-		"\"system\":\"" + json_escape(p_system) + "\","
-		"\"prompt\":\"" + json_escape(p_prompt) + "\","
-		"\"stream\":false}";
+	std::string l_body = "{\"model\":\"" + std::string(p_model) + "\","
+							"\"system\":\"" + json_escape(p_system) + "\","
+							"\"prompt\":\"" + json_escape(p_prompt) + "\","
+							"\"stream\":false}";
 
 	std::string l_resp = ollama_post("/api/generate", l_body);
+
 	return json_extract_string(l_resp, "response");
 }
 
 // Call Ollama /api/embed to get a float embedding vector
+
 std::vector<float> ollama_embed(std::string_view p_text)
 {
-	std::string l_body =
-		"{\"model\":\"" + std::string(EMBED_MODEL) + "\","
-		"\"input\":\"" + json_escape(p_text) + "\"}";
+	std::string l_body = "{\"model\":\"" + std::string(EMBED_MODEL) + "\","
+							"\"input\":\"" + json_escape(p_text) + "\"}";
 
 	std::string l_resp = ollama_post("/api/embed", l_body);
 
 	std::vector<float> r_vec;
+
 	size_t l_start = l_resp.find("[[");
 	size_t l_end   = l_resp.find("]]");
 
@@ -172,31 +183,41 @@ std::vector<float> ollama_embed(std::string_view p_text)
 	std::string_view l_nums(l_resp.data() + l_start + 2, l_end - (l_start + 2));
 
 	size_t l_pos = 0;
+
 	while (l_pos < l_nums.size())
 	{
 		size_t l_comma = l_nums.find(',', l_pos);
+
 		std::string_view l_token = (l_comma == std::string_view::npos)
 			? l_nums.substr(l_pos)
 			: l_nums.substr(l_pos, l_comma - l_pos);
 
 		r_vec.push_back(std::stof(std::string(l_token)));
 
-		if (l_comma == std::string_view::npos) break;
+		if (l_comma == std::string_view::npos)
+		{
+			break;
+		}
+
 		l_pos = l_comma + 1;
 	}
 
 	return r_vec;
 }
 
-std::string read_memory_text(glia128::client& p_client, uint64_t p_index)
+std::string read_memory_text(glia128::client& p_client, uint64_t p_offset)
 {
 	memory_record l_rec{};
-	p_client.read(INDEX_OFFSET + (p_index * sizeof(memory_record)),
-				  std::span<uint8_t>(reinterpret_cast<uint8_t*>(&l_rec), sizeof(l_rec)));
+
+	p_client.read(INDEX_OFFSET + p_offset,
+					std::span<uint8_t>(reinterpret_cast<uint8_t*>(&l_rec),
+					sizeof(l_rec)));
 
 	std::string r_text(l_rec.text_length, '\0');
+
 	p_client.read(l_rec.text_offset,
-				  std::span<uint8_t>(reinterpret_cast<uint8_t*>(r_text.data()), r_text.size()));
+					std::span<uint8_t>(reinterpret_cast<uint8_t*>(r_text.data()),
+					r_text.size()));
 
 	return r_text;
 }
@@ -256,13 +277,14 @@ int main()
 		if (l_memory_count > 0)
 		{
 			size_t l_k = std::min<size_t>(2, static_cast<size_t>(l_memory_count));
-			std::vector<glia128::client_top_k_entry> l_hits(l_k);
+
+			std::vector<glia128::top_k_entry> l_hits(l_k);
 
 			l_client.top_k(VECTOR_OFFSET, std::span<const float>(l_qvec), l_hits, l_memory_count);
 
 			for (const auto& l_hit : l_hits)
 			{
-				l_context += "- " + read_memory_text(l_client, l_hit.index) + "\n";
+				l_context += "- " + read_memory_text(l_client, l_hit.offset) + "\n";
 			}
 		}
 

@@ -77,15 +77,17 @@ void run_phase(std::string_view p_name,
 		std::vector<glia128::float16_t> l_query_f16(p_payload_size / sizeof(glia128::float16_t), static_cast<glia128::float16_t>(0.25f));
 		std::vector<int8_t> l_query_i8(p_payload_size, 3);
 		std::vector<float> l_scores(CANDIDATE_COUNT, 0.0f);
-		std::array<glia128::client_top_k_entry, 8> l_top_k_results{};
+		std::array<glia128::top_k_entry, 8> l_top_k_results{};
 
 		std::array<uint8_t, 16> l_digest_128{};
 		std::array<uint8_t, 32> l_digest_256{};
 
 		auto& l_stat = l_results[p_tid];
+
 		l_stat.latencies_ns.reserve(p_ops_per_thread);
 
 		l_ready.fetch_add(1, std::memory_order_release);
+
 		while (!l_start.load(std::memory_order_acquire))
 		{
 			std::this_thread::yield();
@@ -153,14 +155,15 @@ void run_phase(std::string_view p_name,
 
 			auto l_t1 = std::chrono::steady_clock::now();
 
-			l_stat.latencies_ns.push_back(
-				static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(l_t1 - l_t0).count()));
-			l_stat.ops += 1;
-			l_stat.bytes += l_bytes_processed;
+			l_stat.latencies_ns.push_back(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(l_t1 - l_t0).count()));
+
+			l_stat.ops		+= 1;
+			l_stat.bytes	+= l_bytes_processed;
 		}
 	};
 
 	std::vector<std::jthread> l_pool;
+
 	l_pool.reserve(p_threads);
 
 	for (size_t t = 0; t < p_threads; ++t)

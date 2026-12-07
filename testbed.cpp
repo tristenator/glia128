@@ -338,12 +338,13 @@ int main()
 		}
 
 		{
-			std::cout << "top_k_f32 scenario (100,000 vectors)\n";
-
 			glia128::uint128_t l_offset = l_page_size - 3;
 
 			constexpr size_t l_total_vectors	= 100000;
 			constexpr size_t l_traits			= 16;
+
+			std::cout << "top_k_f32 scenario (100,000 vectors)\n";
+			std::cout << "top_k_f32 scenario (100,000 vectors, " << l_total_vectors * l_traits * sizeof(float) << " bytes)\n";
 
 			std::vector<float> l_bank(l_total_vectors * l_traits, 0.1f);
 
@@ -352,6 +353,9 @@ int main()
 			std::fill_n(&l_bank[7    * l_traits], l_traits, 2.5f);  // 3rd best: score = 40.0
 			std::fill_n(&l_bank[4321 * l_traits], l_traits, 5.0f);  // 2nd best: score = 80.0
 			std::fill_n(&l_bank[99999 * l_traits], l_traits, 10.0f); // 1st best: score = 160.0
+//			std::fill_n(&l_bank[7    * l_traits], l_traits, 2.5f);  // 3rd best: score = 40.0
+//			std::fill_n(&l_bank[4 * l_traits], l_traits, 5.0f);  // 2nd best: score = 80.0
+//			std::fill_n(&l_bank[9 * l_traits], l_traits, 10.0f); // 1st best: score = 160.0
 
 			l_client.write(l_offset, std::span<const float>(l_bank));
 
@@ -359,23 +363,24 @@ int main()
 
 			l_query.fill(1.0f);
 
-			std::array<glia128::client_top_k_entry, 5> l_results{};
+			std::array<glia128::top_k_entry, 3> l_results{};
 
 			l_client.top_k(l_offset, std::span<const float>(l_query), l_results, l_total_vectors);
 
 			for (const auto& l_entry : l_results)
 			{
-				std::cout << "index: " << l_entry.index << " | score: " << l_entry.score << "\n";
+				std::cout << "offset: " << l_entry.offset << " | score: " << l_entry.score << "\n";
 			}
 		}
 
 		{
-			std::cout << "top_k_f16 scenario (100,000 vectors)\n";
-
 			glia128::uint128_t l_offset = l_page_size - 3;
 
 			constexpr size_t l_total_vectors	= 100000;
 			constexpr size_t l_traits			= 16;
+
+			std::cout << "top_k_f16 scenario (100,000 vectors)\n";
+			std::cout << "top_k_f16 scenario (100,000 vectors, " << l_total_vectors * l_traits * sizeof(glia128::float16_t) << " bytes)\n";
 
 			std::vector<glia128::float16_t> l_bank(l_total_vectors * l_traits, static_cast<glia128::float16_t>(0.1f));
 
@@ -386,24 +391,26 @@ int main()
 			l_client.write(l_offset, std::span<const glia128::float16_t>(l_bank));
 
 			std::array<glia128::float16_t, l_traits> l_query{};
+
 			l_query.fill(static_cast<glia128::float16_t>(1.0f));
 
-			std::array<glia128::client_top_k_entry, 3> l_results{};
+			std::array<glia128::top_k_entry, 3> l_results{};
+
 			l_client.top_k(l_offset, std::span<const glia128::float16_t>(l_query), l_results, l_total_vectors);
 
 			for (const auto& l_entry : l_results)
 			{
-				std::cout << "index: " << l_entry.index << " | score: " << l_entry.score << "\n";
+				std::cout << "offset: " << l_entry.offset << " | score: " << l_entry.score << "\n";
 			}
 		}
 
 		{
-			std::cout << "top_k_i8 scenario (100,000 vectors)\n";
-
 			glia128::uint128_t l_offset = l_page_size - 3;
 
 			constexpr size_t l_total_vectors	= 100000;
 			constexpr size_t l_traits			= 16;
+
+			std::cout << "top_k_i8 scenario (100,000 vectors, " << l_total_vectors * l_traits << " bytes)\n";
 
 			std::vector<int8_t> l_bank(l_total_vectors * l_traits, 1);
 
@@ -414,14 +421,16 @@ int main()
 			l_client.write(l_offset, std::span<const int8_t>(l_bank));
 
 			std::array<int8_t, l_traits> l_query{};
+
 			l_query.fill(1);
 
-			std::array<glia128::client_top_k_entry, 3> l_results{};
+			std::array<glia128::top_k_entry, 3> l_results{};
+
 			l_client.top_k(l_offset, std::span<const int8_t>(l_query), l_results, l_total_vectors);
 
 			for (const auto& l_entry : l_results)
 			{
-				std::cout << "index: " << l_entry.index << " | score: " << l_entry.score << "\n";
+				std::cout << "offset: " << l_entry.offset << " | score: " << l_entry.score << "\n";
 			}
 		}
 
@@ -494,8 +503,6 @@ int main()
 			std::cout << "gemv:   " << l_gemv[0]   << ", " << l_gemv[1]   << ", " << l_gemv[2]   << ", " << l_gemv[3]   << "\n";
 			std::cout << "prob sum: " << std::accumulate(l_probs.begin(), l_probs.end(), 0.0f) << "\n";
 		}
-
-
 	}
 	catch (const std::exception& p_exception)
 	{

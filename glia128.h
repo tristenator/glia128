@@ -79,6 +79,7 @@ namespace glia128
 	constexpr size_t HEADER_SIZE			= 25;	// 1 byte cmd + 16 byte offset + 4 byte payload length + 4 byte parameter
 	constexpr size_t MAXIMUM_RESPONSE_SIZE	= 24;	// 4 byte glia128::MAXIMUM_PAYLOAD, 8 byte glia128::MAXIMUM_COMPUTE_BYTES, 8 byte glia128::PAGE_SIZE, 4 byte glia128::MAXIMUM_MILLISECONDS
 	constexpr size_t RESPONSE_SIZE			= 8;	// sub-size of response buffer (used for OPERATION_WRITE response)
+	constexpr size_t TOP_K_ENTRY_WIRE_SIZE	= 12;
 
 	constexpr uint128_t MAXIMUM_UINT128	= ~static_cast<uint128_t>(0);
 
@@ -195,21 +196,10 @@ namespace glia128
 
 	struct top_k_entry
 	{
-		uint32_t index;
+		uint64_t offset;
 		float score;
 
 		bool operator>(const glia128::top_k_entry& p_other) const noexcept
-		{
-			return this->score > p_other.score;
-		}
-	};
-
-	struct client_top_k_entry
-	{
-		uint64_t index;
-		float score;
-
-		bool operator>(const glia128::client_top_k_entry& p_other) const noexcept
 		{
 			return this->score > p_other.score;
 		}
@@ -461,13 +451,15 @@ namespace glia128
 	}
 
 	template <typename T>
-	inline T load_little_endian(const uint8_t* p_src) noexcept
+	inline T load_little_endian(const uint8_t* p_source) noexcept
 	{
-		using l_bits_t = std::conditional_t<sizeof(T) == 4, uint32_t, std::conditional_t<sizeof(T) == 2, uint16_t, uint8_t>>;
+		using l_bits_t = std::conditional_t<sizeof(T) == 8, uint64_t,
+							std::conditional_t<sizeof(T) == 4, uint32_t,
+							std::conditional_t<sizeof(T) == 2, uint16_t, uint8_t>>>;
 
 		l_bits_t r_bits = 0;
 
-		std::memcpy(&r_bits, p_src, sizeof(l_bits_t));
+		std::memcpy(&r_bits, p_source, sizeof(l_bits_t));
 
 		if constexpr (sizeof(l_bits_t) > 1 && std::endian::native == std::endian::big)
 		{
@@ -480,7 +472,9 @@ namespace glia128
 	template <typename T>
 	inline void store_little_endian(uint8_t* p_destination, T p_value) noexcept
 	{
-		using l_bits_t = std::conditional_t<sizeof(T) == 8, uint64_t, std::conditional_t<sizeof(T) == 4, uint32_t, std::conditional_t<sizeof(T) == 2, uint16_t, uint8_t>>>;
+		using l_bits_t = std::conditional_t<sizeof(T) == 8, uint64_t,
+							std::conditional_t<sizeof(T) == 4, uint32_t,
+							std::conditional_t<sizeof(T) == 2, uint16_t, uint8_t>>>;
 
 		static_assert(sizeof(T) == sizeof(l_bits_t), "Unsupported type size for store_little_endian");
 
@@ -1386,7 +1380,7 @@ namespace glia128
 
 			constexpr size_t l_maximum_scores_per_batch = glia128::MAXIMUM_PAYLOAD / sizeof(float);
 
-			uint32_t l_base_index	= 0;
+			uint64_t l_base_offset	= 0;
 			uint32_t l_remaining	= p_n;
 
 			while (l_remaining > 0)
@@ -1398,25 +1392,28 @@ namespace glia128
 
 				this->process_dot_batch<T, true>(p_ip_address, p_offset, p_payload, p_vector_length_in_bytes, l_batch_bytes);
 
-				for (uint32_t i = 0; i < l_batch_count; ++i)
+				for (uint64_t i = 0; i < l_batch_count; ++i)
 				{
 					float l_score = glia128::load_little_endian<float>(p_payload.data() + (i * sizeof(float)));
 
 					if (l_heap.size() < p_k)
 					{
-						l_heap.push(glia128::top_k_entry{l_base_index + i, l_score});
+						l_heap.push(glia128::top_k_entry{l_base_offset + (i * p_vector_length_in_bytes), l_score});
 					}
 					else if (l_score > l_heap.top().score)
 					{
 						l_heap.pop();
-						l_heap.push(glia128::top_k_entry{l_base_index + i, l_score});
+						l_heap.push(glia128::top_k_entry{l_base_offset + (i * p_vector_length_in_bytes), l_score});
 					}
 				}
 
-				l_base_index	+= l_batch_count;
-				l_remaining		-= l_batch_count;
+				l_remaining -= l_batch_count;
+
+				l_base_offset	+= l_batch_bytes;
 				p_offset		+= l_batch_bytes;
 			}
+
+			size_t l_total_winning_entries = l_heap.size();
 
 			for (size_t i = l_heap.size(); i > 0; --i)
 			{
@@ -1424,13 +1421,13 @@ namespace glia128
 
 				l_heap.pop();
 
-				uint8_t* l_destination = p_payload.data() + ((i - 1) * 8);
+				uint8_t* l_destination = p_payload.data() + ((i - 1) * glia128::TOP_K_ENTRY_WIRE_SIZE);
 
-				glia128::store_little_endian<uint32_t>(l_destination + 0, l_entry.index);
-				glia128::store_little_endian<float>(l_destination + 4, l_entry.score);
+				glia128::store_little_endian<uint64_t>(l_destination + 0, l_entry.offset);
+				glia128::store_little_endian<float>(l_destination + 8, l_entry.score);
 			}
 
-			r_compute_result.bytes_written = static_cast<uint32_t>(p_k) * 8;
+			r_compute_result.bytes_written = static_cast<uint32_t>(l_total_winning_entries) * glia128::TOP_K_ENTRY_WIRE_SIZE;
 
 			this->ip->record_successful_compute(p_ip_address);
 			this->ip->set_global_next_compute_allowed();
@@ -2223,7 +2220,7 @@ namespace glia128
 						uint16_t l_n = static_cast<uint16_t>(l_parameter & 0xFFFF);
 
 						uint64_t l_total_compute_bytes	= static_cast<uint64_t>(l_n) * l_length;
-						uint64_t l_outgoing_bytes		= static_cast<uint64_t>(l_k) * 8;
+						uint64_t l_outgoing_bytes		= static_cast<uint64_t>(l_k) * glia128::TOP_K_ENTRY_WIRE_SIZE;
 
 						if (l_k == 0 ||
 							l_n == 0 ||
@@ -2295,7 +2292,7 @@ namespace glia128
 						uint16_t l_n = static_cast<uint16_t>(l_parameter & 0xFFFF);
 
 						uint64_t l_total_compute_bytes	= static_cast<uint64_t>(l_n) * l_length;
-						uint64_t l_outgoing_bytes		= static_cast<uint64_t>(l_k) * 8;
+						uint64_t l_outgoing_bytes		= static_cast<uint64_t>(l_k) * glia128::TOP_K_ENTRY_WIRE_SIZE;
 
 						if (l_k == 0 ||
 							l_n == 0 ||
@@ -2366,8 +2363,8 @@ namespace glia128
 						uint16_t l_k = static_cast<uint16_t>((l_parameter >> 16) & 0xFFFF);
 						uint16_t l_n = static_cast<uint16_t>(l_parameter & 0xFFFF);
 
-						uint64_t l_outgoing_bytes		= static_cast<uint64_t>(l_k) * 8;
 						uint64_t l_total_compute_bytes	= static_cast<uint64_t>(l_n) * l_length;
+						uint64_t l_outgoing_bytes		= static_cast<uint64_t>(l_k) * glia128::TOP_K_ENTRY_WIRE_SIZE;
 
 						if (l_k == 0 ||
 							l_n == 0 ||
