@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-CXX_FLAGS=(-std=c++23 -O3 -flto=auto -Wall -Wextra -Wpedantic)
+CXX_FLAGS=(-std=c++23 -O3 -flto=auto -Wall -Wextra -Wpedantic -march=native -ffast-math)
 
 #
 # uncomment the second line for liburing support (requires liburing-dev)

@@ -1219,11 +1219,20 @@ namespace glia128
 
 			size_t l_vector_traits = p_vector_length_in_bytes / sizeof(T);
 
-			T* l_dot_batch_pointer = reinterpret_cast<T*>(this->dot_batch_scratch.data());
+			T* l_dot_batch_pointer = nullptr;
 
-			for (size_t i = 0; i < l_vector_traits; ++i)
+			if constexpr (!t_internal)
 			{
-				l_dot_batch_pointer[i] = glia128::load_little_endian<T>(p_payload.data() + i * sizeof(T));
+				l_dot_batch_pointer = std::start_lifetime_as_array<T>(this->dot_batch_scratch.data(), l_vector_traits);
+
+				for (size_t i = 0; i < l_vector_traits; ++i)
+				{
+					l_dot_batch_pointer[i] = glia128::load_little_endian<T>(p_payload.data() + i * sizeof(T));
+				}
+			}
+			else
+			{
+				l_dot_batch_pointer = std::launder(reinterpret_cast<T*>(this->dot_batch_scratch.data()));
 			}
 
 			size_t l_remaining_vectors	= static_cast<size_t>(p_total_compute_bytes) / p_vector_length_in_bytes;
@@ -1376,9 +1385,25 @@ namespace glia128
 				}
 			}
 
-			std::priority_queue<glia128::top_k_entry, std::vector<glia128::top_k_entry>, std::greater<glia128::top_k_entry>> l_heap;
+			if (p_k == 0 || p_n == 0)
+			{
+				return r_compute_result;
+			}
 
-			std::vector<uint8_t> l_saved_query(p_payload.begin(), p_payload.begin() + p_vector_length_in_bytes);
+			std::vector<glia128::top_k_entry> l_heap_storage;
+
+			l_heap_storage.reserve(p_k);
+
+			std::priority_queue<glia128::top_k_entry, std::vector<glia128::top_k_entry>, std::greater<glia128::top_k_entry>> l_heap(std::greater<glia128::top_k_entry>{}, std::move(l_heap_storage));
+
+			size_t l_vector_traits = p_vector_length_in_bytes / sizeof(T);
+
+			T* l_dot_batch_pointer = std::start_lifetime_as_array<T>(this->dot_batch_scratch.data(), l_vector_traits);
+
+			for (size_t i = 0; i < l_vector_traits; ++i)
+			{
+				l_dot_batch_pointer[i] = glia128::load_little_endian<T>(p_payload.data() + i * sizeof(T));
+			}
 
 			constexpr size_t l_maximum_scores_per_batch = glia128::MAXIMUM_PAYLOAD / sizeof(float);
 
@@ -1389,8 +1414,6 @@ namespace glia128
 			{
 				uint32_t l_batch_count = static_cast<uint32_t>(std::min<size_t>(l_remaining, l_maximum_scores_per_batch));
 				uint64_t l_batch_bytes = static_cast<uint64_t>(l_batch_count) * p_vector_length_in_bytes;
-
-				std::memcpy(p_payload.data(), l_saved_query.data(), l_saved_query.size());
 
 				this->process_dot_batch<T, true>(p_ip_address, p_offset, p_payload, p_vector_length_in_bytes, l_batch_bytes);
 
@@ -2016,7 +2039,7 @@ namespace glia128
 					case glia128::OPERATION_DOT_BATCH_F32:
 					{
 						uint64_t l_total_compute_bytes	= static_cast<uint64_t>(l_parameter) * l_length;
-						uint64_t l_response_bytes		= l_parameter * sizeof(float);
+						uint64_t l_response_bytes		= static_cast<uint64_t>(l_parameter) * sizeof(float);
 
 						if (l_parameter == 0 ||
 							glia128::MAXIMUM_COMPUTE_BYTES == 0 ||
@@ -2084,7 +2107,7 @@ namespace glia128
 					case glia128::OPERATION_DOT_BATCH_F16:
 					{
 						uint64_t l_total_compute_bytes	= static_cast<uint64_t>(l_parameter) * l_length;
-						uint64_t l_response_bytes		= l_parameter * sizeof(float);
+						uint64_t l_response_bytes		= static_cast<uint64_t>(l_parameter) * sizeof(float);
 
 						if (l_parameter == 0 ||
 							glia128::MAXIMUM_COMPUTE_BYTES == 0 ||
@@ -2152,7 +2175,7 @@ namespace glia128
 					case glia128::OPERATION_DOT_BATCH_I8:
 					{
 						uint64_t l_total_compute_bytes	= static_cast<uint64_t>(l_parameter) * l_length;
-						uint64_t l_outgoing_bytes		= l_parameter * sizeof(float);
+						uint64_t l_outgoing_bytes		= static_cast<uint64_t>(l_parameter) * sizeof(float);
 
 						if (l_parameter == 0 ||
 							glia128::MAXIMUM_COMPUTE_BYTES == 0 ||
