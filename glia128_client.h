@@ -208,7 +208,7 @@ class client
 			const size_t l_scored = l_result.bytes_written / sizeof(float);
 
 			r_total_scored	+= l_scored;
-			p_offset		+= (l_scored * 4);
+			p_offset		+= (static_cast<uint128_t>(l_scored) * p_query.size_bytes());
 
 			l_remaining -= l_scored;
 		}
@@ -261,7 +261,7 @@ class client
 			const size_t l_scored = l_result.bytes_written / sizeof(float);
 
 			r_total_scored	+= l_scored;
-			p_offset		+= (l_scored * 4);
+			p_offset		+= (static_cast<uint128_t>(l_scored) * p_query.size_bytes());
 
 			l_remaining -= l_scored;
 		}
@@ -314,7 +314,7 @@ class client
 			const size_t l_scored = l_result.bytes_written / sizeof(float);
 
 			r_total_scored	+= l_scored;
-			p_offset		+= (l_scored * 4);
+			p_offset		+= (static_cast<uint128_t>(l_scored) * p_query.size_bytes());
 
 			l_remaining -= l_scored;
 		}
@@ -698,7 +698,7 @@ class client
 
 		if (l_bytes_written == 0)
 		{
-			return glia128::client_compute_result{0, l_wait_ms, !(l_wait_ms != 0)};
+			return glia128::client_compute_result{0, l_wait_ms, (l_wait_ms != 0)};
 		}
 
 		if (l_bytes_written != p_scores.size_bytes())
@@ -787,7 +787,9 @@ class client
 			return glia128::client_compute_result{0, 0, false};
 		}
 
-		uint8_t* l_raw = reinterpret_cast<uint8_t*>(p_top_k_entries.data());
+//		uint8_t* l_raw = reinterpret_cast<uint8_t*>(p_top_k_entries.data());
+
+		uint8_t* l_raw = std::start_lifetime_as_array<uint8_t>(p_top_k_entries.data(), p_top_k_entries.size_bytes());
 
 		asio::read(this->socket, asio::buffer(l_raw, static_cast<size_t>(l_bytes_written)), l_error_code);
 
@@ -807,7 +809,7 @@ class client
 			uint64_t l_relative_offset	= glia128::load_little_endian<uint64_t>(l_source + 0);
 			float l_score				= glia128::load_little_endian<float>(l_source + 8);
 
-			p_top_k_entries[i - 1] = glia128::top_k_entry{l_relative_offset, 0, l_score};
+			std::construct_at(&p_top_k_entries[i - 1], glia128::top_k_entry{l_relative_offset, 0, l_score});
 		}
 
 		return glia128::client_compute_result{l_bytes_written, l_wait_ms, true};
