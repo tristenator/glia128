@@ -723,7 +723,8 @@ class client
 	template <typename T>
 	glia128::client_compute_result low_level_top_k(uint128_t p_offset, std::span<const T> p_query, std::span<glia128::top_k_entry> p_top_k_entries, uint16_t p_batch_n)
 	{
-		static_assert(std::is_same_v<T, float> || std::is_same_v<T, float16_t> || std::is_same_v<T, int8_t>, "glia128::low_level_top_k supports float, float16_t, and int8_t only");
+		static_assert(std::is_same_v<T, float> || std::is_same_v<T, float16_t> || std::is_same_v<T, int8_t>, "glia128_client::low_level_top_k: supports float, float16_t, and int8_t only");
+		static_assert(sizeof(glia128::top_k_entry) >= glia128::TOP_K_ENTRY_WIRE_SIZE, "glia128_client::low_level_top_k: glia128::top_k_entry must be >= glia128::TOP_K_ENTRY_WIRE_SIZE");
 
 		uint8_t l_operation = 0;
 
@@ -786,8 +787,6 @@ class client
 
 			return glia128::client_compute_result{0, 0, false};
 		}
-
-//		uint8_t* l_raw = reinterpret_cast<uint8_t*>(p_top_k_entries.data());
 
 		uint8_t* l_raw = std::start_lifetime_as_array<uint8_t>(p_top_k_entries.data(), p_top_k_entries.size_bytes());
 
