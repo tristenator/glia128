@@ -44,13 +44,13 @@ All integer fields are **big-endian**. Every request begins with a 25-byte heade
   * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes of little-endian `float` scores (`n * 4` bytes when not rate-limited).
 * **`6` (`OPERATION_TOP_K_F32`)**
   * Request: 25-byte header (`parameter` packs `uint16_t k` winners to return in the high 16 bits and `uint16_t n` candidate `float` vectors in the low 16 bits) followed by `length` query bytes (`1 <= length <= maximum_payload`, `length / 4` elements per vector).
-  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes (`k * 8` bytes when not rate-limited) of `(uint64_t relative_offset, float score)` little-endian pairs sorted descending by score.
+  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes (`k * 12` bytes when not rate-limited) of `(uint64_t relative_offset, float score)` little-endian pairs sorted descending by score.
 * **`7` (`OPERATION_TOP_K_F16`)**
   * Request: 25-byte header (`parameter` packs `uint16_t k` winners to return in the high 16 bits and `uint16_t n` candidate `float16_t` vectors in the low 16 bits) followed by `length` query bytes (`1 <= length <= maximum_payload`, `length / 2` elements per vector).
-  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes (`k * 8` bytes when not rate-limited) of `(uint64_t relative_offset, float score)` little-endian pairs sorted descending by score.
+  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes (`k * 12` bytes when not rate-limited) of `(uint64_t relative_offset, float score)` little-endian pairs sorted descending by score.
 * **`8` (`OPERATION_TOP_K_I8`)**
   * Request: 25-byte header (`parameter` packs `uint16_t k` winners to return in the high 16 bits and `uint16_t n` candidate `int8_t` vectors in the low 16 bits) followed by `length` query bytes (`1 <= length <= maximum_payload`, `length` elements per vector).
-  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes (`k * 8` bytes when not rate-limited) of `(uint64_t relative_offset, float score)` little-endian pairs sorted descending by score.
+  * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by `bytes_computed` bytes (`k * 12` bytes when not rate-limited) of `(uint64_t relative_offset, float score)` little-endian pairs sorted descending by score.
 * **`9` (`OPERATION_HASH_BLAKE3_128`)**
   * Request: 25-byte header (combined `uint64_t` of `length` and `parameter` number of bytes for hashing)
   * Response: 8 bytes (`uint32_t bytes_computed`, `uint32_t wait_ms`) followed by blake3 hash bytes (16 bytes when not rate-limited).
@@ -60,7 +60,7 @@ All integer fields are **big-endian**. Every request begins with a 25-byte heade
 
 Malformed headers, out-of-range 128-bit offsets, payloads exceeding `maximum_payload` or compute requests exceeding `maximum_compute_bytes` trigger an immediate disconnect and IP ban for `maximum_milliseconds`.
 
-OPERATION_TOP_K_n note: returned `uint64_t relative_offset` values are relative to `offset`.
+OPERATION_TOP_K_n note: returned `uint64_t relative_offset` values are relative to `offset`. if using `glia128_client::top_k` then `index` is also available in `glia128::top_k_entry`.
 
 ## Building & Configuration
 

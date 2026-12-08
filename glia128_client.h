@@ -363,8 +363,8 @@ class client
 
 		std::vector<glia128::top_k_entry> l_k_results(static_cast<size_t>(l_k));
 
-		uint64_t l_remaining_n	= l_n;
-		uint64_t l_base_index	= 0;
+		uint64_t l_remaining_n		= l_n;
+		uint64_t l_relative_offset	= 0;
 
 		while (l_remaining_n > 0)
 		{
@@ -400,7 +400,8 @@ class client
 			{
 				glia128::top_k_entry& l_k_candidate = l_k_span[i];
 
-				l_k_candidate.offset += l_base_index;
+				l_k_candidate.relative_offset	+= l_relative_offset;
+				l_k_candidate.index				= l_k_candidate.relative_offset / l_bytes_per_vector;
 
 				if (l_k_count < l_k)
 				{
@@ -420,8 +421,8 @@ class client
 
 			l_remaining_n -= l_batch_n;
 
-			l_base_index	+= (static_cast<uint64_t>(l_batch_n) * l_bytes_per_vector);
-			p_offset		+= (static_cast<uint64_t>(l_batch_n) * l_bytes_per_vector);
+			l_relative_offset	+= (static_cast<uint64_t>(l_batch_n) * l_bytes_per_vector);
+			p_offset			+= (static_cast<uint64_t>(l_batch_n) * l_bytes_per_vector);
 		}
 
 		return static_cast<size_t>(l_k);
@@ -806,7 +807,7 @@ class client
 			uint64_t l_relative_offset	= glia128::load_little_endian<uint64_t>(l_source + 0);
 			float l_score				= glia128::load_little_endian<float>(l_source + 8);
 
-			p_top_k_entries[i - 1] = glia128::top_k_entry{l_relative_offset, l_score};
+			p_top_k_entries[i - 1] = glia128::top_k_entry{l_relative_offset, 0, l_score};
 		}
 
 		return glia128::client_compute_result{l_bytes_written, l_wait_ms, true};

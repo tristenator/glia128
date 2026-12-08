@@ -369,7 +369,7 @@ int main()
 
 			for (const auto& l_entry : l_results)
 			{
-				std::cout << "offset: " << l_entry.offset << " | score: " << l_entry.score << "\n";
+				std::cout << "offset: " << l_entry.relative_offset << " | score: " << l_entry.score << "\n";
 			}
 		}
 
@@ -400,7 +400,7 @@ int main()
 
 			for (const auto& l_entry : l_results)
 			{
-				std::cout << "offset: " << l_entry.offset << " | score: " << l_entry.score << "\n";
+				std::cout << "offset: " << l_entry.relative_offset << " | score: " << l_entry.score << "\n";
 			}
 		}
 
@@ -430,7 +430,7 @@ int main()
 
 			for (const auto& l_entry : l_results)
 			{
-				std::cout << "offset: " << l_entry.offset << " | score: " << l_entry.score << "\n";
+				std::cout << "offset: " << l_entry.relative_offset << " | score: " << l_entry.score << "\n";
 			}
 		}
 

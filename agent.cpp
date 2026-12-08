@@ -130,15 +130,17 @@ void recall(glia128::client& p_client, uint64_t p_memory_count, std::string_view
 	{
 		memory_record l_rec{};
 
-		p_client.read(INDEX_OFFSET + l_hit.offset,
-					  std::span<uint8_t>(reinterpret_cast<uint8_t*>(&l_rec), sizeof(l_rec)));
+		const uint64_t l_index = l_hit.relative_offset / (EMBED_DIM * sizeof(float));
+
+		p_client.read(INDEX_OFFSET + (l_index * sizeof(memory_record)),
+        				std::span<uint8_t>(reinterpret_cast<uint8_t*>(&l_rec), sizeof(l_rec)));
 
 		std::string l_text(l_rec.text_length, '\0');
 
 		p_client.read(l_rec.text_offset,
 					  std::span<uint8_t>(reinterpret_cast<uint8_t*>(l_text.data()), l_text.size()));
 
-		std::cout << "  [score=" << l_hit.score << " | offset=" << l_hit.offset << "] " << l_text << "\n";
+		std::cout << "  [score=" << l_hit.score << " | offset=" << l_hit.relative_offset << "] " << l_text << "\n";
 	}
 }
 
@@ -161,7 +163,9 @@ void ruminate(glia128::client& p_client, uint64_t& p_memory_count, std::string_v
 	{
 		memory_record l_rec{};
 
-		p_client.read(INDEX_OFFSET + l_hits[i].offset,
+		const uint64_t l_index = l_hits[i].relative_offset / (EMBED_DIM * sizeof(float));
+
+		p_client.read(INDEX_OFFSET + (l_index * sizeof(memory_record)),
 						std::span<uint8_t>(reinterpret_cast<uint8_t*>(&l_rec),
 						sizeof(l_rec)));
 

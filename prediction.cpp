@@ -125,7 +125,9 @@ int main()
 		{
 			outcome_record l_match{};
 
-			l_client.read(TARGET_OFFSET + l_hit.offset, std::span<uint8_t>(reinterpret_cast<uint8_t*>(&l_match), sizeof(l_match)));
+			const uint64_t l_index = l_hit.relative_offset / sizeof(std::array<float, WINDOW_SIZE>);
+
+			l_client.read(TARGET_OFFSET + (l_index * sizeof(outcome_record)), std::span<uint8_t>(reinterpret_cast<uint8_t*>(&l_match), sizeof(l_match)));
 
 			// Rescale matched outcome by query amplitude and weight by similarity^4
 

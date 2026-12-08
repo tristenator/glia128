@@ -14,7 +14,7 @@
 constexpr std::string_view CHAT_MODEL_A  = "gemma3:4b";
 constexpr std::string_view CHAT_MODEL_B  = "gemma3:4b";
 constexpr std::string_view EMBED_MODEL = "nomic-embed-text";
-constexpr std::string_view OLLAMA_HOST = "127.0.0.1";
+constexpr std::string_view OLLAMA_HOST = "192.168.1.1";
 
 // 128-bit memory map inside glia128
 constexpr glia128::uint128_t CONTROL_OFFSET = glia128::make_uint128(0, 0);
@@ -205,19 +205,17 @@ std::vector<float> ollama_embed(std::string_view p_text)
 	return r_vec;
 }
 
-std::string read_memory_text(glia128::client& p_client, uint64_t p_offset)
+std::string read_memory_text(glia128::client& p_client, uint64_t p_index)
 {
 	memory_record l_rec{};
 
-	p_client.read(INDEX_OFFSET + p_offset,
-					std::span<uint8_t>(reinterpret_cast<uint8_t*>(&l_rec),
-					sizeof(l_rec)));
+	p_client.read(INDEX_OFFSET + (p_index * sizeof(memory_record)),
+				  std::span<uint8_t>(reinterpret_cast<uint8_t*>(&l_rec), sizeof(l_rec)));
 
 	std::string r_text(l_rec.text_length, '\0');
 
 	p_client.read(l_rec.text_offset,
-					std::span<uint8_t>(reinterpret_cast<uint8_t*>(r_text.data()),
-					r_text.size()));
+				  std::span<uint8_t>(reinterpret_cast<uint8_t*>(r_text.data()), r_text.size()));
 
 	return r_text;
 }
@@ -284,7 +282,9 @@ int main()
 
 			for (const auto& l_hit : l_hits)
 			{
-				l_context += "- " + read_memory_text(l_client, l_hit.offset) + "\n";
+				const uint64_t l_index = l_hit.relative_offset / l_vec_bytes;
+
+				l_context += "- " + read_memory_text(l_client, l_index) + "\n";
 			}
 		}
 

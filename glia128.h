@@ -196,7 +196,9 @@ namespace glia128
 
 	struct top_k_entry
 	{
-		uint64_t offset;
+		uint64_t relative_offset;
+		uint64_t index;
+
 		float score;
 
 		bool operator>(const glia128::top_k_entry& p_other) const noexcept
@@ -1398,12 +1400,12 @@ namespace glia128
 
 					if (l_heap.size() < p_k)
 					{
-						l_heap.push(glia128::top_k_entry{l_base_offset + (i * p_vector_length_in_bytes), l_score});
+						l_heap.push(glia128::top_k_entry{l_base_offset + (i * p_vector_length_in_bytes), 0, l_score});
 					}
 					else if (l_score > l_heap.top().score)
 					{
 						l_heap.pop();
-						l_heap.push(glia128::top_k_entry{l_base_offset + (i * p_vector_length_in_bytes), l_score});
+						l_heap.push(glia128::top_k_entry{l_base_offset + (i * p_vector_length_in_bytes), 0, l_score});
 					}
 				}
 
@@ -1423,7 +1425,7 @@ namespace glia128
 
 				uint8_t* l_destination = p_payload.data() + ((i - 1) * glia128::TOP_K_ENTRY_WIRE_SIZE);
 
-				glia128::store_little_endian<uint64_t>(l_destination + 0, l_entry.offset);
+				glia128::store_little_endian<uint64_t>(l_destination + 0, l_entry.relative_offset);
 				glia128::store_little_endian<float>(l_destination + 8, l_entry.score);
 			}
 
