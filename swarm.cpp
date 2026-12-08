@@ -14,7 +14,7 @@
 constexpr std::string_view CHAT_MODEL_A  = "gemma3:4b";
 constexpr std::string_view CHAT_MODEL_B  = "gemma3:4b";
 constexpr std::string_view EMBED_MODEL = "nomic-embed-text";
-constexpr std::string_view OLLAMA_HOST = "192.168.1.1";
+constexpr std::string_view OLLAMA_HOST = "127.0.0.1";
 
 // 128-bit memory map inside glia128
 constexpr glia128::uint128_t CONTROL_OFFSET = glia128::make_uint128(0, 0);
