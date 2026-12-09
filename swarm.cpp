@@ -22,6 +22,8 @@ constexpr glia128::uint128_t VECTOR_OFFSET  = glia128::make_uint128(1, 0);
 constexpr glia128::uint128_t INDEX_OFFSET   = glia128::make_uint128(2, 0);
 constexpr glia128::uint128_t SCRATCH_OFFSET = glia128::make_uint128(0xFFFF, 0);
 
+constexpr int TURNS = 3;
+
 struct memory_record
 {
 	glia128::uint128_t text_offset;
@@ -231,16 +233,17 @@ int main()
 	}
 
 	uint64_t l_memory_count = 0;
-	l_client.read(CONTROL_OFFSET,
-				  std::span<uint8_t>(reinterpret_cast<uint8_t*>(&l_memory_count), sizeof(l_memory_count)));
+
+	l_client.read(CONTROL_OFFSET, std::span<uint8_t>(reinterpret_cast<uint8_t*>(&l_memory_count), sizeof(l_memory_count)));
 
 	std::cout << "Connected to glia128! Existing memories: " << l_memory_count << "\n";
 
-	for (int l_turn = 1; l_turn <= 3; ++l_turn)
+	for (int l_turn = 1; l_turn <= TURNS; ++l_turn)
 	{
 		std::cout << "\n=== Swarm Turn " << l_turn << " ===\n";
 
 		// 1. Bot A (Explorer) inspects latest memory (if any) and asks a new question
+
 		std::string l_explorer_prompt = (l_memory_count == 0)
 			? "Ask one short, specific technical question about Linux systems programming or electronics."
 			: "We already know: \"" + read_memory_text(l_client, l_memory_count - 1) +
@@ -253,6 +256,7 @@ int main()
 		if (l_question.empty())
 		{
 			std::cerr << "Bot A returned empty response (check Ollama is running and CHAT_MODEL is pulled)\n";
+
 			return 1;
 		}
 
@@ -265,6 +269,7 @@ int main()
 		if (l_qvec.empty())
 		{
 			std::cerr << "Embedding failed (check EMBED_MODEL is pulled in Ollama)\n";
+
 			return 1;
 		}
 
@@ -290,15 +295,17 @@ int main()
 
 		// 3. Bot B (Synthesizer) answers using recalled glia128 knowledge
 		std::string l_synth_prompt = l_context.empty()
-			? "Question: " + l_question
-			: "Relevant prior knowledge:\n" + l_context + "\nQuestion: " + l_question;
+										? "Question: " + l_question
+										: "Relevant prior knowledge:\n" + l_context + "\nQuestion: " + l_question;
 
 		std::string l_answer = ollama_generate(CHAT_MODEL_B, "You are Bot B, a concise technical expert. Answer in 1-2 crisp factual sentences.", l_synth_prompt);
 
 		std::cout << "[Bot B Answer]:   " << l_answer << "\n";
 
 		// 4. Deduplicate via server-side HASH_BLAKE3_128 and store in glia128
+
 		std::string l_entry = "Q: " + l_question + " A: " + l_answer;
+
 		std::vector<float> l_entry_vec = ollama_embed(l_entry);
 
 		std::span<const uint8_t> l_bytes(reinterpret_cast<const uint8_t*>(l_entry.data()), l_entry.size());
@@ -324,16 +331,18 @@ int main()
 		if (l_flag == 0 && l_entry_vec.size() == l_qvec.size())
 		{
 			uint8_t l_present = 1;
+
 			l_client.write(l_text_offset, std::span<const uint8_t>(&l_present, 1));
 			l_client.write(l_text_offset + 1, l_bytes);
-
 			l_client.write(VECTOR_OFFSET + (l_memory_count * l_vec_bytes), std::span<const float>(l_entry_vec));
 
 			memory_record l_rec{l_text_offset + 1, l_entry.size()};
+
 			l_client.write(INDEX_OFFSET + (l_memory_count * sizeof(memory_record)),
 						   std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(&l_rec), sizeof(l_rec)));
 
 			++l_memory_count;
+
 			l_client.write(CONTROL_OFFSET,
 						   std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(&l_memory_count), sizeof(l_memory_count)));
 

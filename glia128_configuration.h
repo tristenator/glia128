@@ -8,9 +8,11 @@
 	constexpr uint32_t MAXIMUM_PAYLOAD				= 65536;
 	constexpr uint32_t MILLISECONDS_NEW_PAGE		= 0; // Set > 0 (e.g. 100) when exposed to untrusted clients
 	constexpr uint32_t MILLISECONDS_COMPUTE			= 0; // Set > 0 (e.g. 5) when exposed to untrusted clients
-	constexpr uint32_t NETWORK_TIMEOUT_SECONDS		= (glia128::MAXIMUM_MILLISECONDS / 1000) + 5;
 
 	constexpr uint64_t MAXIMUM_MILLISECONDS			= std::max<uint32_t>(glia128::MILLISECONDS_NEW_PAGE, glia128::MILLISECONDS_COMPUTE) * (1 << 10);
+
+	constexpr uint32_t NETWORK_TIMEOUT_SECONDS		= (glia128::MAXIMUM_MILLISECONDS / 1000) + 5;
+
 	constexpr uint64_t PAGE_SIZE					= 65536; // 64KB pages
 	constexpr uint64_t MAXIMUM_COMPUTE_BYTES		= static_cast<uint64_t>(glia128::MAXIMUM_PAYLOAD) * 64ULL;
 
