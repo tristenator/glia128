@@ -110,7 +110,11 @@ namespace glia128
 	struct page_entry
 	{
 		std::list<uint128_t>::iterator lru_it;
+	    std::list<uint128_t>::iterator open_fd_lru_it{};
+
 		std::chrono::steady_clock::time_point last_mtime_update{};
+
+	    int fd = -1;
 	};
 
 	struct write_result
@@ -1575,11 +1579,107 @@ namespace glia128
 		std::string filesystem_mount_point;
 
 		std::list<uint128_t> lru_list;
+		std::list<uint128_t> open_fd_lru_list;
 
 		std::unordered_map<uint128_t, glia128::page_entry, glia128::uint128_hash> page_index_map;
 
 		alignas(64) std::array<uint8_t, glia128::MAXIMUM_PAYLOAD> read_scratch{};
 		alignas(64) std::array<uint8_t, glia128::MAXIMUM_PAYLOAD> dot_batch_scratch{};
+
+		int get_or_open_page_fd(uint128_t p_page_index, glia128::page_entry& p_entry, bool p_is_new_page)
+		{
+			if (p_entry.fd >= 0)
+			{
+				if constexpr (glia128::MAXIMUM_OPEN_PAGE_FILES > 0)
+				{
+					this->open_fd_lru_list.splice(this->open_fd_lru_list.begin(), this->open_fd_lru_list, p_entry.open_fd_lru_it);
+				}
+
+				return p_entry.fd;
+			}
+
+			if constexpr (glia128::MAXIMUM_OPEN_PAGE_FILES > 0)
+			{
+				while (this->open_fd_lru_list.size() >= glia128::MAXIMUM_OPEN_PAGE_FILES)
+				{
+					uint128_t l_victim_index = this->open_fd_lru_list.back();
+
+					this->open_fd_lru_list.pop_back();
+
+					auto l_victim_it = this->page_index_map.find(l_victim_index);
+
+					if (l_victim_it != this->page_index_map.end() && l_victim_it->second.fd >= 0)
+					{
+						::close(l_victim_it->second.fd);
+
+						l_victim_it->second.fd = -1;
+					}
+				}
+			}
+
+			glia128::page_path_buffer l_path = glia128::make_page_path(this->filesystem_mount_point, p_page_index);
+
+			auto l_ensure_parent_dirs = [&]()
+			{
+				const size_t l_dir_end	= l_path.length - 33;
+				const char l_saved		= l_path.storage[l_dir_end];
+
+				l_path.storage[l_dir_end] = '\0';
+
+				std::error_code l_error_code;
+
+				std::filesystem::create_directories(l_path.view(), l_error_code);
+
+				l_path.storage[l_dir_end] = l_saved;
+			};
+
+			if (p_is_new_page)
+			{
+				l_ensure_parent_dirs();
+			}
+
+			int l_flags	= p_is_new_page ? (O_RDWR | O_CREAT | O_TRUNC) : O_RDWR;
+			int l_fd	= ::open(l_path.c_str(), l_flags, 0644);
+
+			if (l_fd < 0 && p_is_new_page)
+			{
+				return -1;
+			}
+
+			if (l_fd < 0 && !p_is_new_page)
+			{
+				l_ensure_parent_dirs();
+
+				l_fd = ::open(l_path.c_str(), O_RDWR | O_CREAT | O_TRUNC, 0644);
+
+				if (l_fd < 0)
+				{
+					return -1;
+				}
+
+				p_is_new_page = true;
+			}
+
+			if (p_is_new_page)
+			{
+				if (::ftruncate(l_fd, static_cast<off_t>(glia128::PAGE_SIZE)) != 0)
+				{
+					::close(l_fd);
+
+					return -1;
+				}
+			}
+
+			if constexpr (glia128::MAXIMUM_OPEN_PAGE_FILES > 0)
+			{
+				this->open_fd_lru_list.push_front(p_page_index);
+
+				p_entry.fd				= l_fd;
+				p_entry.open_fd_lru_it	= this->open_fd_lru_list.begin();
+			}
+
+			return l_fd;
+		}
 
 		bool is_new_page_file_required(uint128_t p_page_index)
 		{
@@ -1613,7 +1713,7 @@ namespace glia128
 
 				this->lru_list.push_front(p_page_index);
 
-				this->page_index_map.emplace(p_page_index, glia128::page_entry{this->lru_list.begin(), glia128::get_current_time()});
+				this->page_index_map.emplace(p_page_index, glia128::page_entry{this->lru_list.begin(), this->open_fd_lru_list.end(), glia128::get_current_time(), -1});
 
 				return true;
 			}
@@ -1630,11 +1730,28 @@ namespace glia128
 
 			this->lru_list.pop_back();
 
-			this->page_index_map.erase(l_victim_page_index);
+			auto l_page_index_map_it = this->page_index_map.find(l_victim_page_index);
 
-			glia128::page_path_buffer l_victim_path = glia128::make_page_path(this->filesystem_mount_point, l_victim_page_index);
+			if (l_page_index_map_it != this->page_index_map.end())
+			{
+				if constexpr (glia128::MAXIMUM_OPEN_PAGE_FILES > 0)
+				{
+					if (l_page_index_map_it->second.fd >= 0)
+					{
+						this->open_fd_lru_list.erase(l_page_index_map_it->second.open_fd_lru_it);
 
-			::unlink(l_victim_path.c_str());
+						::close(l_page_index_map_it->second.fd);
+					}
+				}
+
+				this->page_index_map.erase(l_page_index_map_it);
+			}
+
+			{
+				glia128::page_path_buffer l_victim_path = glia128::make_page_path(this->filesystem_mount_point, l_victim_page_index);
+
+				::unlink(l_victim_path.c_str());
+			}
 		}
 
 		void write_page_file(uint128_t p_page_index,
@@ -1647,59 +1764,19 @@ namespace glia128
 				this->ip->set_global_next_new_page_allowed();
 			}
 
-			glia128::page_path_buffer l_path = glia128::make_page_path(this->filesystem_mount_point, p_page_index);
+			auto l_page_index_map_it = this->page_index_map.find(p_page_index);
 
-			auto l_ensure_parent_dirs = [&]()
+			if (l_page_index_map_it == this->page_index_map.end())
 			{
-				const size_t l_dir_end	= l_path.length - 33; // strips "/<32-hex-filename>"
-				const char l_saved		= l_path.storage[l_dir_end];
-
-				l_path.storage[l_dir_end] = '\0';
-
-				std::error_code l_error_code;
-
-				std::filesystem::create_directories(l_path.view(), l_error_code);
-
-				l_path.storage[l_dir_end] = l_saved;
-			};
-
-			if (p_is_new_page)
-			{
-				l_ensure_parent_dirs();
+				return;
 			}
 
-			int l_flags = p_is_new_page ? (O_WRONLY | O_CREAT | O_TRUNC) : O_WRONLY;
-			int l_fd    = ::open(l_path.c_str(), l_flags, 0644);
+			int l_fd = this->get_or_open_page_fd(p_page_index, l_page_index_map_it->second, p_is_new_page);
 
 			if (l_fd < 0)
 			{
-				// Self-healing fallback: if a file was manually deleted on disk while running, recreate it
-
-				l_ensure_parent_dirs();
-
-				l_fd = ::open(l_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-
-				if (l_fd < 0)
-				{
-					return;
-				}
-
-				p_is_new_page = true;
+				return;
 			}
-
-			if (p_is_new_page)
-			{
-				// Zero-pad the entire page file to exact `page_size` in a single syscall
-
-				if (::ftruncate(l_fd, static_cast<off_t>(glia128::PAGE_SIZE)) != 0)
-				{
-					::close(l_fd);
-
-					return;
-				}
-			}
-
-			// Write the exact byte slice at `p_page_offset` (loop handles rare short writes)
 
 			size_t l_written_total = 0;
 
@@ -1718,7 +1795,10 @@ namespace glia128
 				l_written_total += static_cast<size_t>(l_n);
 			}
 
-			::close(l_fd);
+			if constexpr (glia128::MAXIMUM_OPEN_PAGE_FILES == 0)
+			{
+				::close(l_fd);
+			}
 		}
 
 		void read_page_file(uint128_t p_page_index,
@@ -1726,9 +1806,16 @@ namespace glia128
 							std::span<uint8_t> p_chunk,
 							bool p_touch_mtime)
 		{
-			glia128::page_path_buffer l_path = glia128::make_page_path(this->filesystem_mount_point, p_page_index);
+			auto l_page_index_map_it = this->page_index_map.find(p_page_index);
 
-			int l_fd = ::open(l_path.c_str(), O_RDONLY);
+			if (l_page_index_map_it == this->page_index_map.end())
+			{
+				std::fill(p_chunk.begin(), p_chunk.end(), 0);
+
+				return;
+			}
+
+			int l_fd = this->get_or_open_page_fd(p_page_index, l_page_index_map_it->second, false);
 
 			if (l_fd < 0)
 			{
@@ -1763,7 +1850,10 @@ namespace glia128
 				::futimens(l_fd, l_times);
 			}
 
-			::close(l_fd);
+			if constexpr (glia128::MAXIMUM_OPEN_PAGE_FILES == 0)
+			{
+				::close(l_fd);
+			}
 		}
 
 		std::vector<glia128::scanned_page> scan_existing_pages()
