@@ -76,6 +76,9 @@ namespace glia128
 
 	static_assert(glia128::FILESYSTEM_MOUNT_POINT.size() <= 4000, "FILESYSTEM_MOUNT_POINT.size() must be <= 4000 characters");
 
+	static_assert(glia128::MAXIMUM_MILLISECONDS <= std::numeric_limits<uint32_t>::max(), "MAXIMUM_MILLISECONDS overflows uint32_t");
+
+
 	constexpr size_t HEADER_SIZE			= 25;	// 1 byte cmd + 16 byte offset + 4 byte payload length + 4 byte parameter
 	constexpr size_t MAXIMUM_RESPONSE_SIZE	= 24;	// 4 byte glia128::MAXIMUM_PAYLOAD, 8 byte glia128::MAXIMUM_COMPUTE_BYTES, 8 byte glia128::PAGE_SIZE, 4 byte glia128::MAXIMUM_MILLISECONDS
 	constexpr size_t RESPONSE_SIZE			= 8;	// sub-size of response buffer (used for OPERATION_WRITE response)
@@ -775,7 +778,7 @@ namespace glia128
 
 				if (l_record.next_new_page_penalty_ms > glia128::MAXIMUM_MILLISECONDS)
 				{
-					l_record.next_new_page_penalty_ms = glia128::MAXIMUM_MILLISECONDS;
+					l_record.next_new_page_penalty_ms = static_cast<uint32_t>(glia128::MAXIMUM_MILLISECONDS);
 
 					l_disconnect = true;
 
@@ -840,7 +843,7 @@ namespace glia128
 
 				if (l_record.next_compute_penalty_ms > glia128::MAXIMUM_MILLISECONDS)
 				{
-					l_record.next_compute_penalty_ms = glia128::MAXIMUM_MILLISECONDS;
+					l_record.next_compute_penalty_ms = static_cast<uint32_t>(glia128::MAXIMUM_MILLISECONDS);
 
 					l_disconnect = true;
 
